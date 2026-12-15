@@ -681,6 +681,7 @@
 
          let autoTimer = null;
          let countdown = 10;
+         let waiting = false; // true while an auto-refresh is in flight
          let fetching = false;
          let pendingUpdate = false;
          let topSymbolFilter = null;
@@ -811,6 +812,7 @@
                updateScreener();
             } catch (e) {
                setStatus("Error: " + e.message, "error");
+               resetCountdown();
             }
          }
 
@@ -1016,6 +1018,7 @@
             }
             fetching = true;
             setStatus("Loading...", "loading");
+            renderCountdown();
 
             const symbols = [
                ...new Set(
@@ -1134,6 +1137,8 @@
                if (pendingUpdate) {
                   pendingUpdate = false;
                   updateScreener();
+               } else {
+                  resetCountdown();
                }
             }
          }
@@ -1303,25 +1308,47 @@
          }
 
          /* ---------- Auto refresh ---------- */
+         function getRefreshSeconds() {
+            return parseInt(refreshSelect.value) || 0;
+         }
+
+         function renderCountdown() {
+            if (getRefreshSeconds() === 0) {
+               nextRefreshEl.textContent = "Next Refresh In: Disabled";
+            } else if (waiting || fetching) {
+               nextRefreshEl.textContent = "Next Refresh In: Refreshing…";
+            } else {
+               nextRefreshEl.textContent = `Next Refresh In: ${countdown}s`;
+            }
+         }
+
+         // called when a refresh has FINISHED (not when the timer hits 0)
+         function resetCountdown() {
+            waiting = false;
+            countdown = getRefreshSeconds();
+            renderCountdown();
+         }
+
          function startAutoRefresh() {
             if (autoTimer) clearInterval(autoTimer);
-            const sec = parseInt(refreshSelect.value) || 0;
-
-            if (sec === 0) {
-               nextRefreshEl.textContent = "Next Refresh In: Disabled";
-               return;
-            }
-
-            countdown = sec;
-            nextRefreshEl.textContent = `Next Refresh In: ${countdown}s`;
+            autoTimer = null;
+            resetCountdown();
+            if (getRefreshSeconds() === 0) return;
 
             autoTimer = setInterval(() => {
+               // paused while a refresh is running
+               if (waiting || fetching) {
+                  renderCountdown();
+                  return;
+               }
                countdown--;
                if (countdown <= 0) {
-                  countdown = sec;
+                  waiting = true; // stay at 0 until the refresh completes
+                  renderCountdown();
                   countDownUpdateScreener();
+                  return;
                }
-               nextRefreshEl.textContent = `Next Refresh In: ${countdown}s`;
+               renderCountdown();
             }, 1000);
          }
 
